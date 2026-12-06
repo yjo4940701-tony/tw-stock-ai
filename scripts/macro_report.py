@@ -85,6 +85,30 @@ def ai_summary(data_text):
     return None
 
 
+def izaax_section(h, iz):
+    """美國 Izaax 4 週期區塊（《景氣循環投資》框架，2026-12-06 加）"""
+    lc = iz['late_boom_count']
+    h.append(f"<h3>美國 Izaax 4 週期（《景氣循環投資》框架，與美林時鐘並列）</h3>"
+             f"<p><b>目前：{e(iz['phase'])}</b>（自 {e(iz['since'])}）→ 下一階段：{e(iz['next_phase'])}<br>{e(iz['note'])}</p>"
+             f"<p class='mr-disc'>書中規則：復甦→成長→榮景→衰退只依序前進，不跳過不倒退。{e(iz['disclaimer'])}</p>")
+    h.append('<table><tr><th>階段條件</th><th>符合</th><th>內容</th></tr>' + ''.join(
+        f"<tr><td>{e(k)}</td><td>{'✅' if v['met'] else '—'}</td><td>{e(v['detail'])}</td></tr>" for k, v in iz['evidence'].items()) + '</table>')
+    tbl = lambda xs: ('<table><tr><th>燈</th><th>指標</th><th>現況</th><th>書中依據</th></tr>' + ''.join(
+        f"<tr><td>{x['light']}</td><td>{e(x['item'])}</td><td>{e(x['fact'])}</td><td>{e(x['basis'])}</td></tr>" for x in xs) + '</table>')
+    h.append(f"<h4>榮景尾聲警示清單（🔴{lc['red']}｜🟡{lc['yellow']}）</h4>"
+             + ('<p class="mr-disc">目前在榮景期，此清單是書中判斷「榮景是否接近結束」的重點。</p>' if iz['phase'] == '榮景期'
+                else '<p class="mr-disc">此清單主要在榮景期使用，目前階段僅供參考。</p>') + tbl(iz['late_boom']))
+    h.append(f"<h4>衰退落底／復甦起點訊號（亮 {iz['bottom_count']}/{len(iz['bottom'])}）</h4>"
+             + ('<p class="mr-disc">目前在衰退期，此清單用來判斷是否落底。</p>' if iz['phase'] == '衰退期'
+                else '<p class="mr-disc">此清單只在衰退期才有判斷意義；非衰退期亮燈多屬正常，不代表任何訊號。</p>') + tbl(iz['bottom']))
+    if iz['facts']:
+        h.append('<p>' + '｜'.join(f'{e(k)}：{e(v)}' for k, v in iz['facts'].items()) + '</p>')
+    h.append(f"<div class='mr-warn'><b>📖 書中「{e(iz['phase'])}」觀點（僅供對照，非建議）</b><p>{e(iz['book_view'])}</p>"
+             "<p class='mr-disc'>原書撰寫於 2019 年，為作者個人觀點；本報告不據此提出任何買賣或配置建議。</p></div>")
+    if iz['errors']:
+        h.append('<p class="mr-disc">Izaax 資料警示：' + '、'.join(e(x) for x in iz['errors']) + '</p>')
+
+
 def main():
     out_dir = sys.argv[1]
     slot = 'pm' if '--slot' in sys.argv and sys.argv[sys.argv.index('--slot') + 1] == 'pm' else 'am'
@@ -95,6 +119,11 @@ def main():
         hist = jl('macro_history_stats.json')
     except FileNotFoundError:
         print('macro_history_stats.json 不存在，略過歷史統計區塊')
+    iz = None
+    try:
+        iz = jl('macro_izaax.json')
+    except FileNotFoundError:
+        print('macro_izaax.json 不存在，略過 Izaax 區塊')
     tpe = datetime.now(timezone(timedelta(hours=8)))
     stamp = tpe.strftime('%Y-%m-%d %H:%M')
 
@@ -118,6 +147,10 @@ def main():
             parts.append(f"CPI年增分位 {cr['cpi_yoy']['bucket']}，歷史此分位12個月後平均 {cr['cpi_yoy']['history_of_this_bucket']['12m']}")
             if cr['fed_6m_change']['state']:
                 parts.append(f"Fed半年變動狀態 {cr['fed_6m_change']['state']}，歷史此狀態12個月後平均 {cr['fed_6m_change']['history_of_this_state']['12m']}")
+        if iz:
+            lc = iz['late_boom_count']
+            parts.append(f"美國 Izaax 4週期（書中框架）：{iz['phase']}；榮景尾聲警示 紅燈{lc['red']}項、黃燈{lc['yellow']}項；"
+                         + '；'.join(f"{x['item']}:{x['fact']}" for x in iz['late_boom'] if x['level'] in ('red', 'yellow')))
         ai_text = ai_summary('\n'.join(parts))
     if ai_text:
         h.append(f'<div class="mr-warn"><b>🤖 AI 白話摘要</b><p>{e(ai_text)}</p><p class="mr-disc">AI 僅改寫已算好的事實，不預測漲跌、不給買賣建議，數字皆來自下方各節。</p></div>')
@@ -134,6 +167,8 @@ def main():
     BIAS_ICON = {'偏多': '🔺偏多', '偏空': '🔻偏空', '中性': '⚖️中性'}
     h.append('<h3>記分卡</h3><table><tr><th>維度</th><th>方向</th><th>對股市</th><th>事實</th><th>備註</th></tr>' + ''.join(
         f"<tr><td>{e(r['dim'])}</td><td>{ARROW.get(r['dir'], e(r['dir']))}</td><td>{BIAS_ICON.get(r.get('bias'), '—')}</td><td>{e(r['fact'])}</td><td>{e(r['note'])}</td></tr>" for r in reg['scorecard']) + '</table>')
+    if iz:
+        izaax_section(h, iz)
 
     h.append('<h3>美國指標</h3><table><tr><th>指標</th><th>最新</th><th>年增</th><th>資料日期</th></tr>')
     for sid, s in us.items():
@@ -186,6 +221,12 @@ def main():
     # ---------- Telegram 短摘要 ----------
     L = [f"🌐 總經{'早' if slot=='am' else '晚'}報 {stamp}"]
     L += [f'{k}：{v}' for k, v in reg['regime'].items()]
+    if iz:
+        lc = iz['late_boom_count']
+        L.append(f"美國 Izaax 週期：{iz['phase']}（榮景尾聲警示 🔴{lc['red']} 🟡{lc['yellow']}）")
+        for x in iz['late_boom']:
+            if x['level'] == 'red':
+                L.append(f"  🔴 {x['item']}：{x['fact'][:60]}")
     key = {r['dim']: r for r in reg['scorecard']}
     for d in ('台灣成長', '台灣通膨', '美國通膨', '大宗商品(WTI)'):
         if d in key:
