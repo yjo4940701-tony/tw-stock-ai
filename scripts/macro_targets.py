@@ -87,8 +87,15 @@ def main():
         for s in txt.replace('交界', '').split('／'):
             if s in NEXT:
                 nxt_from.setdefault(NEXT[s], []).append(f'{label}{s}')
+    cur = {}  # 目前階段 → 群組名（下一階段若剛好是另一邊的目前階段，就不重複列表）
+    for label, txt in reg['regime'].items():
+        for s in txt.replace('交界', '').split('／'):
+            cur.setdefault(s, f'{label}·{s}')
     for nst, srcs in nxt_from.items():
-        out['next_groups'][nst] = {**build(nst), 'from': '、'.join(srcs)}
+        if nst in cur:
+            out['next_groups'][nst] = {'same_as': cur[nst], 'from': '、'.join(srcs)}
+        else:
+            out['next_groups'][nst] = {**build(nst), 'from': '、'.join(srcs)}
 
     for label, txt in reg['regime'].items():
         stages = [s for s in txt.replace('交界', '').split('／') if s in mp['stage_categories']]

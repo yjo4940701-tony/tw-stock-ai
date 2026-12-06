@@ -193,6 +193,9 @@ def main():
                  "<p class='mr-disc'>若階段轉換，教科書對應類別的現況動能，供提前了解。<b>不代表會轉換、不是布局或買賣建議</b>；"
                  "階段轉換時間無法預知，也可能停留很久或不照順序。</p>")
         for st, v in tg_['next_groups'].items():
+            if v.get('same_as'):
+                h.append(f"<h4>{e(st)}（接在 {e(v['from'])} 之後）</h4><p>同上方「目前階段」的「{e(v['same_as'])}」清單，不重複列出。</p>")
+                continue
             h.append(f"<h4>{e(st)}（接在 {e(v['from'])} 之後）：{e(v['sectors'])}（候選池 {v['candidate_pool_size']} 檔、流動性不足排除 {v.get('low_liquidity_excluded', 0)} 檔，近1月動能前 {len(v['etfs'])} 名）</h4>"
                      "<table><tr><th>ETF</th><th>名稱</th><th>類別</th><th>1月%</th><th>3月%</th><th>距MA60%</th><th>20日均量(張)</th><th>法人5日(張)</th><th>提醒</th></tr>")
             for x in v['etfs']:
