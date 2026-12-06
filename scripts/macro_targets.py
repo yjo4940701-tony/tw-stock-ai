@@ -37,7 +37,8 @@ def main():
         if len(c) < min_days:
             return None  # 上市未滿門檻天數，資料太短不列入排名
         m60 = sma(c, 60)
-        r = {'close': c[-1], 'ret_1m': ret(c, 21), 'ret_3m': ret(c, 63),
+        v = [x for x in s.get('v', []) if x is not None][-20:]
+        r = {'vol20': round(sum(v) / len(v)) if v else 0, 'close': c[-1], 'ret_1m': ret(c, 21), 'ret_3m': ret(c, 63),
              'vs_ma60_pct': round((c[-1] / m60 - 1) * 100, 2) if m60 else None,
              'ma20_gt_ma60': (sma(c, 20) > m60) if m60 else None}
         rows = inst['stocks'].get(sid)
@@ -52,23 +53,30 @@ def main():
            'caveats': ['價格為未還原權息價，高股息/債券 ETF 的報酬會因除息偏低',
                        '法人單位：張，取近 5 個交易日合計',
                        f"候選類別來自全市場 {uni['count']} 檔 ETF 用名稱關鍵字自動分類，非官方分類，可能誤判（見 etf_universe.json）",
+                       f"近 20 日平均成交量低於 {mp.get('min_avg_volume_20d', 500)} 張的 ETF 視為流動性不足，不列入排名",
                        '各類別內取近 1 個月報酬前 5 名，動能強不代表未來仍強，也不代表持股品質',
                        '此為階段對應的框架清單與現況數據，不是買賣建議']}
 
+    MIN_VOL = mp.get('min_avg_volume_20d', 500)  # 2026-12-06 使用者要求：近20日均量<500張不列入（流動性）
+
     def build(st):
         cats = mp['stage_categories'][st]
-        pool = []
+        pool, low_liq = [], 0
         for cat in cats:
             for sid in uni['by_category'].get(cat, []):
                 m = metrics(sid)
                 if m is None:
+                    continue
+                if m['vol20'] < MIN_VOL:
+                    low_liq += 1
                     continue
                 note = mp['notes_per_category'].get(cat, '')
                 if sid in mp['mixed_etfs']:
                     note = (note + '；' if note else '') + mp['mixed_etfs'][sid]
                 pool.append({'id': sid, 'name': uni['etfs'][sid]['name'], 'category': cat, 'note': note, **m})
         pool.sort(key=lambda x: (x.get('ret_1m') is None, -(x.get('ret_1m') or -1e9)))
-        return {'sectors': '、'.join(cats), 'candidate_pool_size': len(pool), 'etfs': pool[:mp['top_n']]}
+        return {'sectors': '、'.join(cats), 'candidate_pool_size': len(pool), 'low_liquidity_excluded': low_liq,
+                'etfs': pool[:mp['top_n']]}
 
     # 下一階段觀察（2026-12-06 加，使用者要求）：美林時鐘的典型輪動順序。
     # 只是「若階段轉換，教科書對應的類別」現況動能，不是預測會轉換、也不是布局建議。
@@ -85,20 +93,7 @@ def main():
     for label, txt in reg['regime'].items():
         stages = [s for s in txt.replace('交界', '').split('／') if s in mp['stage_categories']]
         for st in stages:
-            cats = mp['stage_categories'][st]
-            pool = []
-            for cat in cats:
-                for sid in uni['by_category'].get(cat, []):
-                    m = metrics(sid)
-                    if m is None:
-                        continue
-                    note = mp['notes_per_category'].get(cat, '')
-                    if sid in mp['mixed_etfs']:
-                        note = (note + '；' if note else '') + mp['mixed_etfs'][sid]
-                    pool.append({'id': sid, 'name': uni['etfs'][sid]['name'], 'category': cat, 'note': note, **m})
-            pool.sort(key=lambda x: (x.get('ret_1m') is None, -(x.get('ret_1m') or -1e9)))
-            top = pool[:mp['top_n']]
-            out['groups'][f'{label}·{st}'] = {'sectors': '、'.join(cats), 'candidate_pool_size': len(pool), 'etfs': top}
+            out['groups'][f'{label}·{st}'] = build(st)
 
     json.dump(out, open(os.path.join(D, 'macro_targets.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('價格資料', dates[-1], '法人資料', inst['dates'][0], '全市場ETF', uni['count'])
