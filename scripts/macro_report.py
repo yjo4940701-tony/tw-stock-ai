@@ -182,12 +182,22 @@ def main():
             h.append(f"<tr><td>{e(v['name'])}</td><td>{e(str(v['value']))}</td><td>{e(str(v.get('prev','—')))}</td><td>{e(v['date'])}</td><td>{e(v['source'][:40])}{'（手動）' if grp=='manual' and not v.get('auto') else ''}</td></tr>")
     h.append('</table>')
 
-    h.append(f"<h3>階段對應 ETF（全市場動態選股，非固定清單）</h3><p class='mr-disc'>候選共 {tg_['universe_count']} 檔全市場 ETF；價格至 {e(tg_['price_data_date'])}、法人至 {e(tg_['inst_data_date'])}</p>")
+    h.append(f"<h3>目前階段對應類別的動能排名</h3><p class='mr-disc'>依目前美林階段查教科書對應類別，列出各類別近 1 個月漲幅前幾名（已漲過的結果），不是推薦清單、不代表接下來仍會漲。候選共 {tg_['universe_count']} 檔全市場 ETF；價格至 {e(tg_['price_data_date'])}、法人至 {e(tg_['inst_data_date'])}</p>")
     for g, v in tg_['groups'].items():
         h.append(f"<h4>{e(g)}：{e(v['sectors'])}（候選池 {v['candidate_pool_size']} 檔，取近1月動能前 {len(v['etfs'])} 名）</h4><table><tr><th>ETF</th><th>名稱</th><th>類別</th><th>1月%</th><th>3月%</th><th>距MA60%</th><th>法人5日(張)</th><th>提醒</th></tr>")
         for x in v['etfs']:
             h.append(f"<tr><td>{e(x['id'])}</td><td>{e(x['name'])}</td><td>{e(x['category'])}</td><td>{fmt(x.get('ret_1m'))}</td><td>{fmt(x.get('ret_3m'))}</td><td>{fmt(x.get('vs_ma60_pct'))}</td><td>{x.get('inst_5d_total','—')}</td><td>{e(x['note'])}</td></tr>")
         h.append('</table>')
+    if tg_.get('next_groups'):
+        h.append("<h3>下一階段觀察（美林時鐘典型輪動：復甦→過熱→滯脹→衰退/寬鬆）</h3>"
+                 "<p class='mr-disc'>若階段轉換，教科書對應類別的現況動能，供提前了解。<b>不代表會轉換、不是布局或買賣建議</b>；"
+                 "階段轉換時間無法預知，也可能停留很久或不照順序。</p>")
+        for st, v in tg_['next_groups'].items():
+            h.append(f"<h4>{e(st)}（接在 {e(v['from'])} 之後）：{e(v['sectors'])}（候選池 {v['candidate_pool_size']} 檔，近1月動能前 {len(v['etfs'])} 名）</h4>"
+                     "<table><tr><th>ETF</th><th>名稱</th><th>類別</th><th>1月%</th><th>3月%</th><th>距MA60%</th><th>法人5日(張)</th><th>提醒</th></tr>")
+            for x in v['etfs']:
+                h.append(f"<tr><td>{e(x['id'])}</td><td>{e(x['name'])}</td><td>{e(x['category'])}</td><td>{fmt(x.get('ret_1m'))}</td><td>{fmt(x.get('ret_3m'))}</td><td>{fmt(x.get('vs_ma60_pct'))}</td><td>{x.get('inst_5d_total','—')}</td><td>{e(x['note'])}</td></tr>")
+            h.append('</table>')
     h.append('<h4>限制</h4><ul>' + ''.join(f'<li>{e(c)}</li>' for c in tg_['caveats']) + '</ul>')
 
     if hist:

@@ -55,6 +55,33 @@ def main():
                        '各類別內取近 1 個月報酬前 5 名，動能強不代表未來仍強，也不代表持股品質',
                        '此為階段對應的框架清單與現況數據，不是買賣建議']}
 
+    def build(st):
+        cats = mp['stage_categories'][st]
+        pool = []
+        for cat in cats:
+            for sid in uni['by_category'].get(cat, []):
+                m = metrics(sid)
+                if m is None:
+                    continue
+                note = mp['notes_per_category'].get(cat, '')
+                if sid in mp['mixed_etfs']:
+                    note = (note + '；' if note else '') + mp['mixed_etfs'][sid]
+                pool.append({'id': sid, 'name': uni['etfs'][sid]['name'], 'category': cat, 'note': note, **m})
+        pool.sort(key=lambda x: (x.get('ret_1m') is None, -(x.get('ret_1m') or -1e9)))
+        return {'sectors': '、'.join(cats), 'candidate_pool_size': len(pool), 'etfs': pool[:mp['top_n']]}
+
+    # 下一階段觀察（2026-12-06 加，使用者要求）：美林時鐘的典型輪動順序。
+    # 只是「若階段轉換，教科書對應的類別」現況動能，不是預測會轉換、也不是布局建議。
+    NEXT = {'復甦期': '過熱期', '過熱期': '滯脹期', '滯脹期': '衰退/寬鬆期', '衰退/寬鬆期': '復甦期'}
+    out['next_groups'] = {}
+    nxt_from = {}
+    for label, txt in reg['regime'].items():
+        for s in txt.replace('交界', '').split('／'):
+            if s in NEXT:
+                nxt_from.setdefault(NEXT[s], []).append(f'{label}{s}')
+    for nst, srcs in nxt_from.items():
+        out['next_groups'][nst] = {**build(nst), 'from': '、'.join(srcs)}
+
     for label, txt in reg['regime'].items():
         stages = [s for s in txt.replace('交界', '').split('／') if s in mp['stage_categories']]
         for st in stages:
