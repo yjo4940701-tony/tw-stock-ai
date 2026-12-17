@@ -80,12 +80,30 @@ def fetch_cna_pmi():
 
 def parse_pmi(html):
     found = []
-    for m in re.finditer(r'href="(/news/\w+/\d+\.aspx)"(?:(?!href=).)*?<h2>([^<]*?(\d{1,2})月(?:製造業)?PMI\s*([\d.]+)%[^<]*)</h2>\s*<time[^>]*datetime="(\d{4})-(\d{2})-(\d{2})', html, re.S):
-        href, title, mon, val, py, pm, pd = m.groups()
+    for m in re.finditer(r'href="(/news/\w+/\d+\.aspx)"(?:(?!href=).)*?<h2>(([^<]*?)(\d{1,2})月(?:製造業)?PMI(?:\s*([\d.]+)%)?[^<]*)</h2>\s*<time[^>]*datetime="(\d{4})-(\d{2})-(\d{2})', html, re.S):
+        href, title, pre, mon, val, py, pm, pd = m.groups()
+        if re.search(r'[港美陸歐日韓英德印越]|中國|全球', pre):  # 排除外國 PMI（如「香港9月PMI」）
+            continue
         mon, py = int(mon), int(py)
         yr = py - 1 if mon > int(pm) else py
-        found.append({'date': f'{yr}-{mon:02d}', 'value': float(val), 'published': f'{py}-{pm}-{pd}',
-                      'url': 'https://www.cna.com.tw' + href})
+        url = 'https://www.cna.com.tw' + href
+        if val is None:
+            # 2026-12-17：11月標題「11月PMI擴張趨緩」沒寫數字 → 開文章從內文抓「PMI…至58.6%」
+            if (datetime.now().date() - datetime(py, int(pm), int(pd)).date()).days > 70:
+                continue
+            try:
+                body = re.sub(r'<[^>]+>', '', curl_bytes(url).decode('utf-8', 'replace'))
+                if '中經院' not in body:
+                    continue
+                mm = re.search(rf'{mon}月[^。]{{0,40}}?PMI[^%。]{{0,25}}?(\d{{2}}\.\d)%', body) or \
+                     re.search(r'PMI[^%。]{0,25}?(\d{2}\.\d)%', body)
+                if not mm:
+                    continue
+                val = mm.group(1)
+            except Exception as ex:
+                print('PMI 內文抓取失敗:', url, ex, file=sys.stderr)
+                continue
+        found.append({'date': f'{yr}-{mon:02d}', 'value': float(val), 'published': f'{py}-{pm}-{pd}', 'url': url})
     return found
 
 

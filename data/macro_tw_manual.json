@@ -8,11 +8,11 @@
     "source": "國發會 政府開放資料（自動）"
   },
   "pmi_manufacturing": {
-    "name": "中經院製造業 PMI(10月)",
-    "value": 62.5,
-    "prev": 63.4,
-    "date": "2026-10",
-    "published": "2026-11-02",
-    "source": "中經院，經中央社轉述 https://www.cna.com.tw/news/afe/202611020224.aspx"
+    "name": "中經院製造業 PMI(11月)",
+    "value": 58.6,
+    "prev": 62.5,
+    "date": "2026-11",
+    "published": "2026-12-01",
+    "source": "中經院，中央社標題解析（自動）https://www.cna.com.tw/news/afe/202612010282.aspx"
   }
 }
