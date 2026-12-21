@@ -85,6 +85,32 @@ def ai_summary(data_text):
     return None
 
 
+def lead_text(mk, k):
+    ld = mk.get('lead', {}).get(k)
+    if not ld:
+        return None
+    return '最強 ' + '、'.join(f'{n} {v:+.1f}%' for n, v in ld['top']) + f"；最弱 {ld['bottom'][0]} {ld['bottom'][1]:+.1f}%"
+
+
+def markets_section(h, mk):
+    """各市場強弱＋快訊＋行程（2026-12-21 加）"""
+    p = lambda v: '—' if v is None else f'{v:+.1f}%'
+    h.append('<h3>各市場強弱比較</h3>')
+    for k, lab in (('m1', '近 1 個月'), ('m3', '近 3 個月')):
+        if lead_text(mk, k):
+            h.append(f'<p><b>{lab}</b>：{e(lead_text(mk, k))}</p>')
+    h.append('<table><tr><th>市場</th><th>類別</th><th>1日</th><th>1週</th><th>1月</th><th>3月</th><th>今年</th><th>50／200日均線</th></tr>' + ''.join(
+        f"<tr><td>{e(x['name'])}</td><td>{e(x['cls'])}</td>" + ('<td colspan=6>抓取失敗</td></tr>' if 'error' in x else
+        ''.join(f'<td>{p(x[c])}</td>' for c in ('d', 'w', 'm1', 'm3', 'ytd')) + f"<td>{e(x['ma'] or '—')}</td></tr>") for x in mk['markets']) + '</table>'
+        "<p class='mr-disc'>已發生的漲跌，不是預測或買賣建議。TradingView 延遲報價；債券以 ETF 價格計，不含配息。</p>")
+    if mk['flashes']:
+        h.append('<h4>市場快訊</h4><ul>' + ''.join(f"<li>{'🔴 ' if x['important'] else ''}{e(x['time'])}　{e(x['text'])}</li>" for x in mk['flashes'])
+                 + "</ul><p class='mr-disc'>來源：<a href='https://www.jin10.com/' target='_blank' rel='noopener'>金十數據</a>，報告產生前最新一批中與市場相關的標題，未另行查證。🔴 為金十標記的重要快訊。</p>")
+    if mk['events']:
+        h.append('<h4>未來 7 天重要數據（台灣時間）</h4><table><tr><th>時間</th><th>項目</th><th>預期</th><th>前值</th></tr>' + ''.join(
+            f"<tr><td>{e(x['time'])}</td><td>{e(x['name'])}</td><td>{e(x['forecast'])}</td><td>{e(x['prev'])}</td></tr>" for x in mk['events']) + '</table>')
+
+
 def izaax_section(h, iz):
     """美國 Izaax 4 週期區塊（《景氣循環投資》框架，2026-12-06 加）"""
     lc = iz['late_boom_count']
@@ -119,6 +145,11 @@ def main():
         hist = jl('macro_history_stats.json')
     except FileNotFoundError:
         print('macro_history_stats.json 不存在，略過歷史統計區塊')
+    mk = None
+    try:
+        mk = jl('macro_markets.json')
+    except FileNotFoundError:
+        print('macro_markets.json 不存在，略過各市場強弱區塊')
     iz = None
     try:
         iz = jl('macro_izaax.json')
@@ -151,11 +182,15 @@ def main():
             lc = iz['late_boom_count']
             parts.append(f"美國 Izaax 4週期（書中框架）：{iz['phase']}；榮景尾聲警示 紅燈{lc['red']}項、黃燈{lc['yellow']}項；"
                          + '；'.join(f"{x['item']}:{x['fact']}" for x in iz['late_boom'] if x['level'] in ('red', 'yellow')))
+        if mk:
+            parts += [f'各市場{lab}：{lead_text(mk, k)}' for k, lab in (('m1', '近1月'), ('m3', '近3月')) if lead_text(mk, k)]
         ai_text = ai_summary('\n'.join(parts))
     if ai_text:
         h.append(f'<div class="mr-warn"><b>🤖 AI 白話摘要</b><p>{e(ai_text)}</p><p class="mr-disc">AI 僅改寫已算好的事實，不預測漲跌、不給買賣建議，數字皆來自下方各節。</p></div>')
 
     h.append('<h3>階段判斷</h3><ul>' + ''.join(f'<li><b>{e(k)}</b>：{e(v)}</li>' for k, v in reg['regime'].items()) + '</ul>')
+    if mk:
+        markets_section(h, mk)
     bc = reg.get('bias_count')
     if bc:
         h.append(f"<p><b>對股市的框架傾向</b>：🔺偏多 {bc['偏多']} 項｜🔻偏空 {bc['偏空']} 項｜⚖️中性 {bc['中性']} 項"
@@ -247,6 +282,15 @@ def main():
     if reg.get('bias_count'):
         bc = reg['bias_count']
         L.append(f"對股市框架傾向：偏多{bc['偏多']}／偏空{bc['偏空']}／中性{bc['中性']}（非預測）")
+    if mk:
+        for k, lab in (('m1', '近1月'), ('m3', '近3月')):
+            if lead_text(mk, k):
+                L.append(f'💹 {lab}{lead_text(mk, k)}')
+        for x in mk['flashes'][:3]:
+            L.append(f"📰 {x['time'][6:]} {x['text']}")
+        if mk['events']:
+            x = next((x for x in mk['events'] if x['name'].startswith('美國')), mk['events'][0])
+            L.append(f"📅 {x['time']} {x['name']}（預期 {x['forecast']}，前值 {x['prev']}）")
     for t in reg['triggers']:
         L.append(f'⚠ {t}')
     ev = key.get('市場事件觀察')

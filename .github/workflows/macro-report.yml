@@ -33,7 +33,9 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests
+        run: |
+          pip install requests
+          pip install opencc-python-reimplemented==0.1.7 || echo "簡轉繁套件安裝失敗，快訊以原文顯示"
 
       - name: Decide slot / dedup gate
         id: gate
@@ -64,6 +66,7 @@ jobs:
           python scripts/macro_regime.py
           python scripts/macro_izaax.py || echo "Izaax 判斷失敗，報告略過該區塊"
           python scripts/macro_targets.py
+          python scripts/macro_markets.py || echo "各市場行情失敗，報告略過該區塊"
           python scripts/macro_history_stats.py || echo "歷史統計失敗，報告略過該區塊"
 
       - name: Build report (plaintext stays in RUNNER_TEMP, never committed)
