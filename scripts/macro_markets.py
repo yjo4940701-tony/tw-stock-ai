@@ -95,8 +95,9 @@ def events():
     now = datetime.now(timezone.utc)
     f = '%Y-%m-%dT%H:%M:%S.000Z'
     res = curl_json(f"{WORKER}?type=tvcal&countries=US,TW,CN,JP,EU&from={now.strftime(f)}&to={(now + timedelta(days=7)).strftime(f)}")['result']
+    rank = {t: i for i, t in enumerate(EVENTS)}  # 同一時間依 EVENTS 順序（重要的在前）
     out = []
-    for x in sorted(res, key=lambda x: x['date']):
+    for x in sorted(res, key=lambda x: (x['date'], rank.get(x.get('title'), 99))):
         if x.get('title') not in EVENTS or (x.get('importance', -1) < 1 and x['country'] != 'TW'):
             continue
         t = datetime.fromisoformat(x['date'].replace('Z', '+00:00')).astimezone(TPE)
