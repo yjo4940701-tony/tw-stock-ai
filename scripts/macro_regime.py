@@ -195,10 +195,14 @@ def main():
     for k, v in a.items():
         if age_days(v['date']) > T["stale_days"]["monthly"]:
             warns.append(f"自動資料偏舊：{v['name']}（{v['date']}）")
+    n_err = sum('error' in s for s in us.values())
+    us_down = n_err * 2 > len(us)
+    if us_down:
+        warns.insert(0, f'美國數據來源 FRED 抓取失敗（{n_err}/{len(us)} 項），美國判斷不完整')
     for sid, s in us.items():
         if 'date' in s and age_days(s['date']) > (T['stale_days']['daily'] if s['freq'] == 'D' else T['stale_days']['monthly']):
             warns.append(f"美國資料偏舊：{s['name']}（{s['date']}）")
-        if 'error' in s:
+        if 'error' in s and not us_down:
             warns.append(f"抓取失敗：{s['name']}")
 
     # ---- 對股市的框架傾向（2026-11-16 加，使用者要求）----

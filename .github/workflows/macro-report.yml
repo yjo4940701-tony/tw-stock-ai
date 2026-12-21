@@ -49,18 +49,22 @@ jobs:
 
       - name: Fetch macro data
         if: steps.gate.outputs.skip != 'yes'
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
-          python scripts/fetch_macro.py
+          python scripts/fetch_macro.py || echo "美國數據抓取失敗，報告照常產生並標示"
           python scripts/fetch_macro_tw.py
           python scripts/fetch_etf_universe.py
 
       - name: Build regime + targets + history stats
         if: steps.gate.outputs.skip != 'yes'
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           python scripts/macro_regime.py
           python scripts/macro_izaax.py || echo "Izaax 判斷失敗，報告略過該區塊"
           python scripts/macro_targets.py
-          python scripts/macro_history_stats.py
+          python scripts/macro_history_stats.py || echo "歷史統計失敗，報告略過該區塊"
 
       - name: Build report (plaintext stays in RUNNER_TEMP, never committed)
         if: steps.gate.outputs.skip != 'yes'

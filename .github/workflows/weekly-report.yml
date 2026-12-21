@@ -23,8 +23,10 @@ jobs:
 
       - name: Fetch macro data for weekly report's macro section
         continue-on-error: true   # 抓失敗也不擋主流程；weekly_report.py 讀不到檔案會自動略過總經段
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
-          python scripts/fetch_macro.py
+          python scripts/fetch_macro.py || echo "美國數據抓取失敗，照常產生"
           python scripts/fetch_macro_tw.py
           python scripts/macro_regime.py
 

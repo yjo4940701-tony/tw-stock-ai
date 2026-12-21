@@ -236,7 +236,7 @@ def main():
     L += [f'{k}：{v}' for k, v in reg['regime'].items()]
     if iz:
         lc = iz['late_boom_count']
-        L.append(f"美國 Izaax 週期：{iz['phase']}（榮景尾聲警示 🔴{lc['red']} 🟡{lc['yellow']}）")
+        L.append(f"美國 Izaax 週期：{iz['phase']}（榮景尾聲警示 🔴{lc['red']} 🟡{lc['yellow']}）" + ('⚠資料不足，沿用上次' if iz['note'].startswith('資料不足') else ''))
         for x in iz['late_boom']:
             if x['level'] == 'red':
                 L.append(f"  🔴 {x['item']}：{x['fact'][:60]}")

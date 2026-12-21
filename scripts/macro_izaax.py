@@ -13,7 +13,7 @@ import json, os, sys, subprocess
 from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(__file__))
-from fetch_macro import fetch  # FRED via curl（含重試）
+from fred import fetch  # 官方 API 或 CSV（含重試）
 
 D = os.path.join(os.path.dirname(__file__), '..', 'data')
 STATE = os.path.join(D, 'macro_izaax_state.json')
@@ -249,7 +249,11 @@ def main():
     today = date.today()
     st = json.load(open(STATE, encoding='utf-8')) if os.path.exists(STATE) else None
     note = ''
-    if not st:
+    if len(errs) > len(SERIES) / 2:
+        if not st:
+            print('資料不足且無歷史狀態，不判定'); return 1
+        note = f"資料不足（{len(errs)} 項抓取失敗），本次不重新判定，沿用上次的{st['phase']}"
+    elif not st:
         # 首次：無歷史狀態，依目前證據直接歸類（之後才依序前進）
         ph = '衰退期' if ev['衰退期'] else '榮景期' if ev['榮景期'] else '成長期' if ev['成長期'] else '復甦期'
         st = {'phase': ph, 'since': today.isoformat(), 'history': [[today.isoformat(), ph, '初次歸類']]}

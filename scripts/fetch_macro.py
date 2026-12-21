@@ -4,11 +4,13 @@
 每筆存：最新值、資料日期、前值、年增率(月頻指數)、來源、抓取時間。
 失敗的序列不寫假值，標 error 並保留其餘。
 """
-import csv, io, json, os, subprocess, sys, time
+import json, os, sys
 from datetime import datetime, timedelta, timezone
 
+sys.path.insert(0, os.path.dirname(__file__))
+from fred import fetch
+
 OUT = os.path.join(os.path.dirname(__file__), '..', 'data', 'macro.json')
-URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='
 
 # id: (名稱, 頻率, 是否算年增率)
 SERIES = {
@@ -27,26 +29,9 @@ SERIES = {
 }
 
 
-def fetch(sid):
-    # FRED 會斷開 Python urllib 連線（實測 curl 正常），改走 curl
-    for i in range(3):
-        try:
-            p = subprocess.run(['curl', '-sf', '-m', '60', URL + sid],
-                               capture_output=True, timeout=90)
-            if p.returncode != 0:
-                raise RuntimeError(f'curl exit {p.returncode}')
-            rows = list(csv.reader(io.StringIO(p.stdout.decode())))[1:]
-            break
-        except Exception:
-            if i == 2:
-                raise
-            time.sleep(3)
-    return [(d, float(v)) for d, v in rows if v not in ('', '.')]
-
-
 def main():
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    out = {'fetched': now, 'source': 'FRED (fredgraph.csv)', 'series': {}}
+    out = {'fetched': now, 'source': 'FRED', 'series': {}}
     for sid, (name, freq, yoy) in SERIES.items():
         try:
             pts = fetch(sid)

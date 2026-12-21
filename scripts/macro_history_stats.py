@@ -19,20 +19,8 @@ import csv, io, json, os, subprocess, sys
 from datetime import date, datetime, timedelta, timezone
 
 D = os.path.join(os.path.dirname(__file__), '..', 'data')
-URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='
-
-
-def fetch_full(sid):
-    for i in range(3):
-        try:
-            p = subprocess.run(['curl', '-sf', '-m', '60', URL + sid], capture_output=True, timeout=90)
-            if p.returncode != 0:
-                raise RuntimeError(f'curl exit {p.returncode}')
-            rows = list(csv.reader(io.StringIO(p.stdout.decode())))[1:]
-            return [(d, float(v)) for d, v in rows if v not in ('', '.')]
-        except Exception:
-            if i == 2:
-                raise
+sys.path.insert(0, os.path.dirname(__file__))
+from fred import fetch as fetch_full
 
 
 def price_on_or_after(series, target_date):
