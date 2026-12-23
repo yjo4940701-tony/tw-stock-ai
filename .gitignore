@@ -33,6 +33,7 @@ data/etf_universe.json
 data/macro_history_stats.json
 data/macro_izaax.json
 data/macro_markets.json
+data/tw_market_cycle.json
 _scratch_*
 
 worker/*/.wrangler/

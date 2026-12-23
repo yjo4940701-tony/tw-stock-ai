@@ -32,5 +32,18 @@
     "manual": 35,
     "daily": 12,
     "monthly": 95
+  },
+  "tw_market": {
+    "_note": "台股市場週期門檻（我的假設值），見 scripts/tw_market_cycle.py",
+    "min_dwell": 40,
+    "corr_dd_pct": -10,
+    "crash_dd_pct": -15,
+    "rebound_pct": 10,
+    "margin_wash_pct": -15,
+    "late_bias_pct": 25,
+    "near_high_pct": -5,
+    "hedge_ratio": 0.5,
+    "small_spot": 50,
+    "small_fut": 100
   }
 }

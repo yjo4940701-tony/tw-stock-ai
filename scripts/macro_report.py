@@ -135,6 +135,21 @@ def izaax_section(h, iz):
         h.append('<p class="mr-disc">Izaax 資料警示：' + '、'.join(e(x) for x in iz['errors']) + '</p>')
 
 
+def twcycle_section(h, tc):
+    """台股市場週期＋籌碼區塊（2026-12-23 加）"""
+    HG = {'避險': '🛡️', '真看空': '🔻', '真看多': '🔺', '偏多': '🔺', '避險解除': '↔️', '不明顯': '⚖️', '資料不足': '❔'}
+    h.append(f"<h3>台股市場週期與籌碼（與美林時鐘並列）</h3>"
+             f"<p><b>目前：{e(tc['phase'])}</b>（自 {e(tc['since'])}，資料至 {e(tc['data_date'])}）→ 下一階段：{e(tc['next_phase'])}<br>{e(tc['note'])}</p>"
+             f"<p><b>外資期貨是避險還是看空？</b> {HG.get(tc['hedge']['label'], '')}{e(tc['hedge']['label'])}：{e(tc['hedge']['text'])}</p>"
+             "<p class='mr-disc'>初升→主升→末升→修正只依序前進；跌幅夠深可直接進修正期。美林看景氣，這裡看指數位置與籌碼。</p>")
+    h.append('<table><tr><th>籌碼</th><th>現況</th></tr>' + ''.join(f'<tr><td>{e(k)}</td><td>{e(v)}</td></tr>' for k, v in tc['chips']) + '</table>')
+    h.append('<table><tr><th>階段</th><th>判斷規則</th><th>符合</th><th>條件</th></tr>' + ''.join(
+        f"<tr><td>{e(st)}</td><td>{e(tc['rules'][st])}</td><td>{m}</td><td>{e(t)}</td></tr>"
+        for st, items in tc['conditions'].items() for m, t in items) + '</table>')
+    h.append('<p>近期階段變化：' + '；'.join(f'{e(d)} {e(p)}（{e(w)}）' for d, p, w in tc['history'][-5:]) + '</p>')
+    h.append('<ul class="mr-disc">' + ''.join(f'<li>{e(c)}</li>' for c in tc['caveats']) + f"</ul><p class='mr-disc'>{e(tc['disclaimer'])}</p>")
+
+
 def main():
     out_dir = sys.argv[1]
     slot = 'pm' if '--slot' in sys.argv and sys.argv[sys.argv.index('--slot') + 1] == 'pm' else 'am'
@@ -155,6 +170,11 @@ def main():
         iz = jl('macro_izaax.json')
     except FileNotFoundError:
         print('macro_izaax.json 不存在，略過 Izaax 區塊')
+    tc = None
+    try:
+        tc = jl('tw_market_cycle.json')
+    except FileNotFoundError:
+        print('tw_market_cycle.json 不存在，略過台股市場週期區塊')
     tpe = datetime.now(timezone(timedelta(hours=8)))
     stamp = tpe.strftime('%Y-%m-%d %H:%M')
 
@@ -182,6 +202,9 @@ def main():
             lc = iz['late_boom_count']
             parts.append(f"美國 Izaax 4週期（書中框架）：{iz['phase']}；榮景尾聲警示 紅燈{lc['red']}項、黃燈{lc['yellow']}項；"
                          + '；'.join(f"{x['item']}:{x['fact']}" for x in iz['late_boom'] if x['level'] in ('red', 'yellow')))
+        if tc:
+            parts.append(f"台股市場週期：{tc['phase']}；外資期貨判讀：{tc['hedge']['label']}（{tc['hedge']['text']}）；"
+                         + '；'.join(f'{k}:{v}' for k, v in tc['chips']))
         if mk:
             parts += [f'各市場{lab}：{lead_text(mk, k)}' for k, lab in (('m1', '近1月'), ('m3', '近3月')) if lead_text(mk, k)]
         ai_text = ai_summary('\n'.join(parts))
@@ -189,6 +212,8 @@ def main():
         h.append(f'<div class="mr-warn"><b>🤖 AI 白話摘要</b><p>{e(ai_text)}</p><p class="mr-disc">AI 僅改寫已算好的事實，不預測漲跌、不給買賣建議，數字皆來自下方各節。</p></div>')
 
     h.append('<h3>階段判斷</h3><ul>' + ''.join(f'<li><b>{e(k)}</b>：{e(v)}</li>' for k, v in reg['regime'].items()) + '</ul>')
+    if tc:
+        twcycle_section(h, tc)
     if mk:
         markets_section(h, mk)
     bc = reg.get('bias_count')
@@ -269,6 +294,11 @@ def main():
     # ---------- Telegram 短摘要 ----------
     L = [f"🌐 總經{'早' if slot=='am' else '晚'}報 {stamp}"]
     L += [f'{k}：{v}' for k, v in reg['regime'].items()]
+    if tc:
+        ch = dict(tc['chips'])
+        L.append(f"台股市場週期：{tc['phase']}（自 {tc['since']}）｜外資期貨：{tc['hedge']['label']}")
+        L.append(f"  外資現貨 {ch.get('外資現貨', '—')}")
+        L.append(f"  融資 {ch.get('融資餘額', '—')[:40]}")
     if iz:
         lc = iz['late_boom_count']
         L.append(f"美國 Izaax 週期：{iz['phase']}（榮景尾聲警示 🔴{lc['red']} 🟡{lc['yellow']}）" + ('⚠資料不足，沿用上次' if iz['note'].startswith('資料不足') else ''))

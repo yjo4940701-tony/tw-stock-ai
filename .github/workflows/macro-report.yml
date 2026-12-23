@@ -57,6 +57,7 @@ jobs:
           python scripts/fetch_macro.py || echo "美國數據抓取失敗，報告照常產生並標示"
           python scripts/fetch_macro_tw.py
           python scripts/fetch_etf_universe.py
+          python scripts/fetch_tw_chips.py || echo "台股籌碼抓取失敗，沿用現有資料"
 
       - name: Build regime + targets + history stats
         if: steps.gate.outputs.skip != 'yes'
@@ -65,6 +66,7 @@ jobs:
         run: |
           python scripts/macro_regime.py
           python scripts/macro_izaax.py || echo "Izaax 判斷失敗，報告略過該區塊"
+          python scripts/tw_market_cycle.py || echo "台股市場週期判斷失敗，報告略過該區塊"
           python scripts/macro_targets.py
           python scripts/macro_markets.py || echo "各市場行情失敗，報告略過該區塊"
           python scripts/macro_history_stats.py || echo "歷史統計失敗，報告略過該區塊"
@@ -97,8 +99,8 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add data/macro_report.enc.json data/macro_tw_manual.json data/macro_izaax_state.json
-          BAD=$(git diff --staged --name-only | grep -vxE 'data/macro_report\.enc\.json|data/macro_tw_manual\.json|data/macro_izaax_state\.json' || true)
+          git add data/macro_report.enc.json data/macro_tw_manual.json data/macro_izaax_state.json data/tw_chips.json
+          BAD=$(git diff --staged --name-only | grep -vxE 'data/macro_report\.enc\.json|data/macro_tw_manual\.json|data/macro_izaax_state\.json|data/tw_chips\.json' || true)
           [ -z "$BAD" ] || { echo "staged 內容異常: $BAD"; exit 1; }
           git diff --staged --quiet || git commit -m "data: update macro report (encrypted) [skip ci]"
           for i in 1 2 3; do
