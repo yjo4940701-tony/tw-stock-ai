@@ -63,27 +63,61 @@ def stats(returns):
 
 
 def analysis_yield_inversion(t10y2y, ndx):
-    """T10Y2Y 由 >=0 轉 <0 視為一次倒掛事件起點；180天內的重複轉負只算同一事件（避免同一輪循環重複計數）"""
-    events = []
-    prev = None
-    last_event_date = None
-    for d, v in t10y2y:
-        if prev is not None and prev >= 0 and v < 0:
-            if last_event_date is None or (date.fromisoformat(d) - date.fromisoformat(last_event_date)).days > 180:
-                events.append(d)
-                last_event_date = d
-        prev = v
+    """找「真正的倒掛週期」：
+    1. 連續轉負的日子為一段；兩段之間轉正不到 MERGE_GAP 個交易日 → 視為同一輪（在 0 附近來回不算新事件）
+    2. 合併後整輪累計負值天數 < MIN_NEG 個交易日 → 雜訊（例：2024-09-05 只負一天），不列入
+    3. 起點 = 該輪第一天轉負；終點 = 該輪最後一天為負（之後轉正 = 解除倒掛）"""
+    MERGE_GAP, MIN_NEG = 60, 20
+    segs = []  # [start_idx, end_idx, neg_days, min_val]
+    for i, (d, v) in enumerate(t10y2y):
+        if v >= 0:
+            continue
+        if segs and i - segs[-1][1] <= MERGE_GAP:
+            s = segs[-1]
+            s[1] = i; s[2] += 1; s[3] = min(s[3], v)
+        else:
+            segs.append([i, i, 1, v])
+    last_i = len(t10y2y) - 1
     rows = []
-    for ev in events:
+    for si, ei, neg, mn in segs:
+        if neg < MIN_NEG and ei != last_i:
+            continue
+        ev = t10y2y[si][0]
+        ongoing = (last_i - ei) <= 5
         d0, v0 = price_on_or_after(ndx, ev)
         if v0 is None:
             continue
-        rows.append({'event_date': ev, 'ndx_start_date': d0, 'ndx_start': v0,
-                     'ret_6m': fwd_return(ndx, d0, v0, 182), 'ret_12m': fwd_return(ndx, d0, v0, 365),
-                     'ret_18m': fwd_return(ndx, d0, v0, 548)})
+        row = {'event_date': ev, 'end_date': None if ongoing else t10y2y[ei][0], 'ongoing': ongoing,
+               'neg_days': neg, 'min_spread': round(mn, 2),
+               'ndx_start_date': d0, 'ndx_start': v0,
+               'ret_6m': fwd_return(ndx, d0, v0, 182), 'ret_12m': fwd_return(ndx, d0, v0, 365),
+               'ret_18m': fwd_return(ndx, d0, v0, 548)}
+        if not ongoing:  # 解除倒掛（轉正）後的報酬：歷史上衰退與股市大跌常發生在這段
+            d1, v1 = price_on_or_after(ndx, t10y2y[ei][0])
+            row['ret_after_end_12m'] = fwd_return(ndx, d1, v1, 365) if v1 else None
+        rows.append(row)
     return {'events': rows,
             'summary': {h: stats([r[f'ret_{h}'] for r in rows]) for h in ('6m', '12m', '18m')},
-            'note': '事件=10Y-2Y利差由正轉負的起點，180天內視為同一輪不重複計。1971年以來那斯達克資料下的樣本。'}
+            'summary_after_end_12m': stats([r.get('ret_after_end_12m') for r in rows]),
+            'note': f'事件=一整輪倒掛的真正起點：轉正不到{MERGE_GAP}個交易日又轉負算同一輪，'
+                    f'整輪負值不足{MIN_NEG}個交易日視為雜訊。1971年以來那斯達克資料下的樣本。'}
+
+
+def yield_curve_status(t10y2y):
+    """目前狀態＋預警：倒掛中 / 接近倒掛(<0.25且3個月收斂) / 剛解除(轉正60交易日內) / 正常"""
+    d, v = t10y2y[-1]
+    v63 = t10y2y[-64][1] if len(t10y2y) > 63 else v
+    recent = [x for _, x in t10y2y[-61:-1]]
+    if v < 0:
+        st, msg = '倒掛中', '10Y-2Y 已倒掛'
+    elif recent and min(recent) < 0 and sum(1 for x in recent if x < 0) >= 10:
+        st, msg = '剛解除倒掛', '利差剛由負轉正（陡峭化），歷史上衰退常落在這段'
+    elif v < 0.25 and v < v63:
+        st, msg = '接近倒掛', f'利差 {v:.2f}，3 個月前 {v63:.2f}，持續收斂'
+    else:
+        st, msg = '正常', '利差為正'
+    return {'date': d, 'value': v, 'value_3m_ago': v63, 'state': st, 'message': msg,
+            'alert': st != '正常'}
 
 
 def cpi_yoy_series(cpi):
@@ -161,7 +195,7 @@ def analysis_current_reading(t10y2y, cpi_yoy, fedfunds, cpi_q, cpi_summary, fed_
 
     c_bucket = cpi_bucket(c_val)
     return {
-        'yield_curve': {'date': t_date, 'value': t_val, 'inverted_now': t_val < 0},
+        'yield_curve': {'date': t_date, 'value': t_val, 'inverted_now': t_val < 0, **yield_curve_status(t10y2y)},
         'cpi_yoy': {'date': c_date, 'value': c_val, 'bucket': c_bucket, 'history_of_this_bucket': cpi_summary.get(c_bucket)},
         'fed_6m_change': {'date': f_date, 'value_pp': round(f_chg, 2) if f_chg is not None else None,
                           'state': fed_state, 'history_of_this_state': fed_summary.get(fed_state) if fed_state else None},
@@ -197,7 +231,7 @@ def main():
     yi = out['yield_curve_inversion']
     print(f"殖利率倒掛事件：{len(yi['events'])} 次（{out['data_range']['t10y2y'][0]}~今）")
     for ev in yi['events']:
-        print(f"  {ev['event_date']}  6m {ev['ret_6m']}%  12m {ev['ret_12m']}%  18m {ev['ret_18m']}%")
+        print(f"  {ev['event_date']}~{ev['end_date'] or '進行中'} 負{ev['neg_days']}天 最低{ev['min_spread']}  6m {ev['ret_6m']}%  12m {ev['ret_12m']}%  18m {ev['ret_18m']}%")
     print('  彙總:', yi['summary'])
     print('\nCPI分位數:', out['cpi_yoy_quartile']['quartile_breakpoints'])
     for b, s in out['cpi_yoy_quartile']['summary'].items():

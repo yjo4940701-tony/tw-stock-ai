@@ -194,7 +194,7 @@ def main():
                 parts.append(f'{g} 候選前3：{top3}')
         if hist:
             cr = hist['current_reading']
-            parts.append(f"10Y-2Y利差 {cr['yield_curve']['value']}（{'倒掛中' if cr['yield_curve']['inverted_now'] else '未倒掛'}）")
+            parts.append(f"10Y-2Y利差 {cr['yield_curve']['value']}（{cr['yield_curve'].get('state') or ('倒掛中' if cr['yield_curve']['inverted_now'] else '未倒掛')}）")
             parts.append(f"CPI年增分位 {cr['cpi_yoy']['bucket']}，歷史此分位12個月後平均 {cr['cpi_yoy']['history_of_this_bucket']['12m']}")
             if cr['fed_6m_change']['state']:
                 parts.append(f"Fed半年變動狀態 {cr['fed_6m_change']['state']}，歷史此狀態12個月後平均 {cr['fed_6m_change']['history_of_this_state']['12m']}")
@@ -278,15 +278,34 @@ def main():
             h.append(f"<tr><td>Fed半年變動</td><td>{fmt(cr['fed_6m_change']['value_pp'])}pp</td><td>{e(fs)}</td>"
                       f"<td>—</td><td>{fmt(fsh['6m'].get('avg'),'%')}(勝率{fsh['6m'].get('win_rate')}%)</td>"
                       f"<td>{fmt(fsh['12m'].get('avg'),'%')}(勝率{fsh['12m'].get('win_rate')}%)</td><td>{fsh['6m'].get('n')}</td></tr>")
-        h.append(f"<tr><td>10Y-2Y殖利率利差</td><td>{fmt(cr['yield_curve']['value'])}</td><td>{'倒掛中' if cr['yield_curve']['inverted_now'] else '未倒掛'}</td><td colspan=4>{'目前倒掛，見下方倒掛事件表' if cr['yield_curve']['inverted_now'] else '目前未倒掛，倒掛統計不適用'}</td><td>—</td></tr>")
+        yc = cr['yield_curve']
+        yst = yc.get('state') or ('倒掛中' if yc['inverted_now'] else '未倒掛')
+        h.append(f"<tr><td>10Y-2Y殖利率利差</td><td>{fmt(yc['value'])}</td><td>{e(yst)}</td><td colspan=4>{e(yc.get('message') or '')}（3個月前 {fmt(yc.get('value_3m_ago'))}）</td><td>—</td></tr>")
         h.append('</table>')
         yi = hist['yield_curve_inversion']
-        h.append(f"<h4>殖利率倒掛事件全歷史（{e(hist['data_range']['t10y2y'][0])}~今，共 {len(yi['events'])} 次）</h4><table><tr><th>倒掛起點</th><th>6月後</th><th>12月後</th><th>18月後</th></tr>")
+        color = '#f85149' if yst in ('倒掛中', '剛解除倒掛') else ('#d29922' if yst == '接近倒掛' else '#3fb950')
+        h.append(f"<div style='border-left:4px solid {color};padding:6px 10px;margin:8px 0'><b>殖利率曲線目前：{e(yst)}</b>（{e(yc['date'])} 利差 {fmt(yc['value'])}）</div>")
+        h.append(f"<h4>殖利率倒掛週期全歷史（{e(hist['data_range']['t10y2y'][0])}~今，共 {len(yi['events'])} 輪）</h4><table><tr><th>倒掛起點</th><th>解除日</th><th>倒掛天數</th><th>最深</th><th>6月後</th><th>12月後</th><th>18月後</th><th>解除後12月</th></tr>")
         for ev in yi['events']:
-            h.append(f"<tr><td>{e(ev['event_date'])}</td><td>{fmt(ev.get('ret_6m'),'%')}</td><td>{fmt(ev.get('ret_12m'),'%')}</td><td>{fmt(ev.get('ret_18m'),'%')}</td></tr>")
+            h.append(f"<tr><td>{e(ev['event_date'])}</td><td>{e(ev.get('end_date') or '進行中')}</td><td>{ev.get('neg_days','—')}</td><td>{fmt(ev.get('min_spread'))}</td>"
+                      f"<td>{fmt(ev.get('ret_6m'),'%')}</td><td>{fmt(ev.get('ret_12m'),'%')}</td><td>{fmt(ev.get('ret_18m'),'%')}</td><td>{fmt(ev.get('ret_after_end_12m'),'%')}</td></tr>")
+        sae = yi.get('summary_after_end_12m') or {}
         h.append(f"</table><p class='mr-disc'>彙總：6月後平均{fmt(yi['summary']['6m'].get('avg'),'%')}(n={yi['summary']['6m'].get('n')})、"
                   f"12月後平均{fmt(yi['summary']['12m'].get('avg'),'%')}(n={yi['summary']['12m'].get('n')})、"
-                  f"18月後平均{fmt(yi['summary']['18m'].get('avg'),'%')}(n={yi['summary']['18m'].get('n')})。{e(yi['note'])}</p>")
+                  f"18月後平均{fmt(yi['summary']['18m'].get('avg'),'%')}(n={yi['summary']['18m'].get('n')})、"
+                  f"解除後12月平均{fmt(sae.get('avg'),'%')}(n={sae.get('n')})。{e(yi['note'])}</p>")
+        h.append("<details open><summary><b>倒掛是什麼？會怎樣？利於什麼市場？</b></summary><div class='mr-disc' style='line-height:1.7'>"
+                 "<p><b>是什麼</b>：正常時長天期（10年）利率高於短天期（2年）。倒掛＝2年 &gt; 10年，代表市場認為現在利率太緊、未來經濟會轉弱、Fed 終將降息。</p>"
+                 "<p><b>會怎樣</b>：1976 年以來美國每次衰退前都出現過倒掛，但領先時間差很多（約 6～24 個月）。"
+                 "<b>股市通常不是一倒掛就跌</b>——上表 12 個月後多數還是漲（例：1998、2022 輪）。"
+                 "真正危險常在<b>「解除倒掛」</b>：短率因 Fed 急降息而大跌、曲線快速轉陡，往往就是衰退正式到來（2001、2007-08 都是解除後才大跌）。</p>"
+                 "<p><b>各階段較有利的資產（歷史傾向，非保證）</b></p><ul>"
+                 "<li><b>接近倒掛／剛倒掛</b>：股市常仍有末升段行情；短債、貨幣市場收益高，現金不吃虧。景氣循環股（原物料、金融、景氣敏感電子）開始要減碼。</li>"
+                 "<li><b>倒掛中</b>：銀行獲利受壓（借短放長利差縮小）；防禦型股（公用事業、必需消費、醫療）、高股息、短天期債較抗跌；美元通常偏強。</li>"
+                 "<li><b>解除倒掛（轉陡）</b>：長天期公債、黃金最常受惠（降息＋避險）；股市波動放大、偏空；新興市場與台股電子對美國衰退敏感，通常跟跌。</li>"
+                 "<li><b>衰退落底後</b>：曲線陡峭、Fed 寬鬆，成長股與台股電子通常率先反彈（對應台股「初升段」）。</li></ul>"
+                 "<p>※ 本表統計規則：轉正不到 60 個交易日又轉負算同一輪；整輪負值不足 20 個交易日視為雜訊（因此 2019-08 的短暫倒掛、2024-09 的回測零軸都不另計）。</p>"
+                 "</div></details>")
         h.append(f"<p class='mr-disc'>{e(cr['how_to_read'])}｜市場代理為那斯達克指數(NASDAQCOM)，不是台股本身的歷史，見腳本說明。</p>")
 
     open(os.path.join(out_dir, 'report.html'), 'w', encoding='utf-8').write('\n'.join(h))
@@ -299,6 +318,10 @@ def main():
         L.append(f"台股市場週期：{tc['phase']}（自 {tc['since']}）｜外資期貨：{tc['hedge']['label']}")
         L.append(f"  外資現貨 {ch.get('外資現貨', '—')}")
         L.append(f"  融資 {ch.get('融資餘額', '—')[:40]}")
+    if hist:
+        yc = hist['current_reading']['yield_curve']
+        mark = '🚨' if yc.get('alert') else '✅'
+        L.append(f"{mark} 殖利率曲線 10Y-2Y {yc['value']}：{yc.get('state', '')}（3月前 {yc.get('value_3m_ago')}）")
     if iz:
         lc = iz['late_boom_count']
         L.append(f"美國 Izaax 週期：{iz['phase']}（榮景尾聲警示 🔴{lc['red']} 🟡{lc['yellow']}）" + ('⚠資料不足，沿用上次' if iz['note'].startswith('資料不足') else ''))
