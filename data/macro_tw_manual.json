@@ -1,10 +1,10 @@
 {
   "_說明": "國發會/中經院網站擋程式請求，這兩項需手動更新。每筆必須有 value/date/source，缺任一項就不會被採用。",
   "business_signal_score": {
-    "name": "景氣對策信號綜合判斷分數(10月)",
-    "value": 40,
-    "prev": 41,
-    "date": "2026-10",
+    "name": "景氣對策信號綜合判斷分數(11月)",
+    "value": 39,
+    "prev": 40,
+    "date": "2026-11",
     "source": "國發會 政府開放資料（自動）"
   },
   "pmi_manufacturing": {
